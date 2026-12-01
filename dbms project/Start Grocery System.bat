@@ -1,7 +1,17 @@
 @echo off
-setlocal
-pushd "%~dp0"
+setlocal EnableExtensions EnableDelayedExpansion
 title Grocery Store System
+
+set "APP_DIR=%~dp0"
+if not exist "%APP_DIR%index_admin.js" (
+    set "APP_DIR=%~dp0grocery\Grocery-Store-Management-System\dbms project\"
+)
+if not exist "%APP_DIR%index_admin.js" (
+    echo Could not find the Grocery Store project folder.
+    echo Keep this launcher on the Desktop beside the grocery folder, or inside dbms project.
+    goto failed_without_directory
+)
+pushd "%APP_DIR%"
 
 where node >nul 2>&1
 if errorlevel 1 (
@@ -31,11 +41,29 @@ if not exist "node_modules\express\package.json" (
 
 powershell -NoProfile -Command "$client = New-Object Net.Sockets.TcpClient; try { $client.Connect('127.0.0.1', 3306); exit 0 } catch { exit 1 } finally { $client.Dispose() }" >nul 2>&1
 if errorlevel 1 (
-    echo MySQL is not responding on port 3306.
-    echo Start MySQL in XAMPP, then double-click this file again.
+    set "XAMPP_DIR="
+    if exist "C:\xampp\mysql_start.bat" set "XAMPP_DIR=C:\xampp"
+    if not defined XAMPP_DIR if exist "C:\Program Files\xampp\mysql_start.bat" set "XAMPP_DIR=C:\Program Files\xampp"
+    if not defined XAMPP_DIR if exist "C:\Program Files (x86)\xampp\mysql_start.bat" set "XAMPP_DIR=C:\Program Files (x86)\xampp"
+    if not defined XAMPP_DIR if exist "%USERPROFILE%\xampp\mysql_start.bat" set "XAMPP_DIR=%USERPROFILE%\xampp"
+    if not defined XAMPP_DIR (
+        echo XAMPP was not found and MySQL is not responding on port 3306.
+        echo Install XAMPP or start its MySQL server, then try again.
+        goto failed
+    )
+
+    echo Starting XAMPP MySQL...
+    start "XAMPP MySQL" /D "!XAMPP_DIR!" "%ComSpec%" /k "call mysql_start.bat"
+    for /L %%i in (1,1,30) do (
+        powershell -NoProfile -Command "$client = New-Object Net.Sockets.TcpClient; try { $client.Connect('127.0.0.1', 3306); exit 0 } catch { exit 1 } finally { $client.Dispose() }" >nul 2>&1
+        if not errorlevel 1 goto mysql_ready
+        timeout /t 1 /nobreak >nul
+    )
+    echo XAMPP MySQL did not start. Check the XAMPP MySQL window for errors.
     goto failed
 )
 
+:mysql_ready
 powershell -NoProfile -Command "try { $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4000/' -UseBasicParsing -TimeoutSec 2; if ($response.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>&1
 if not errorlevel 1 (
     start "" "http://127.0.0.1:4000/"
@@ -44,7 +72,7 @@ if not errorlevel 1 (
 )
 
 echo Starting Grocery Store System...
-start "Grocery Store Server" /D "%~dp0" "%ComSpec%" /k "node index_admin.js"
+start "Grocery Store Server" /D "%APP_DIR%" "%ComSpec%" /k "node index_admin.js"
 
 for /L %%i in (1,1,30) do (
     powershell -NoProfile -Command "try { $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4000/' -UseBasicParsing -TimeoutSec 1; if ($response.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>&1
@@ -61,5 +89,6 @@ echo Confirm XAMPP MySQL is running and the local database settings are correct.
 
 :failed
 popd
+:failed_without_directory
 pause
 exit /b 1

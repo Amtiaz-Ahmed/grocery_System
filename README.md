@@ -50,11 +50,11 @@ Built with **Node.js**, **Express.js**, and **MySQL**, the system provides a rel
 For a Windows client laptop:
 
 1. Install XAMPP and Node.js LTS.
-2. Start MySQL in XAMPP. In phpMyAdmin, import [`client_grocery_dump.sql`](./dbms%20project/client_grocery_dump.sql) to create the database with its current application data. Use [`grocery_schema.sql`](./dbms%20project/grocery_schema.sql) only if you want an empty database; create/select that database first and do not import both.
+2. In phpMyAdmin, import [`client_grocery_dump.sql`](./dbms%20project/client_grocery_dump.sql) to create the database with its current application data. Use [`grocery_schema.sql`](./dbms%20project/grocery_schema.sql) only if you want an empty database; create/select that database first and do not import both.
 3. Copy [`dbms project/.env.example`](./dbms%20project/.env.example) to `dbms project\.env` and adjust the database settings if the XAMPP MySQL account is not the default.
-4. Double-click [`Start Grocery System.bat`](./dbms%20project/Start%20Grocery%20System.bat). On the first run it installs Node packages and needs internet access; then it opens the dashboard.
+4. Copy [`Start Grocery System.bat`](./dbms%20project/Start%20Grocery%20System.bat) to your Desktop, beside the `grocery` folder, and double-click it. It starts XAMPP MySQL if it is not already running, starts the app, and opens the dashboard. On the first run it installs Node packages and needs internet access.
 
-For daily use, start MySQL in XAMPP and click the launcher. The dashboard has no login and is bound to `127.0.0.1`, so it is intended for this laptop only.
+The launcher also works from inside `dbms project`. The dashboard has no login and is bound to `127.0.0.1`, so it is intended for this laptop only.
 
 ## Automatic reports and database backups
 
