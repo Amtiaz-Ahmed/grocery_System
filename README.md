@@ -19,6 +19,16 @@ Built with **Node.js**, **Express.js**, and **MySQL**, the system provides a rel
   - Auto-generate receipts
   - Manage multiple payment methods
 
+- 🧾 **Wholesale accounts (owner-only)**
+  - Track customers and factories/suppliers separately without giving them logins
+  - Open an individual account workspace and switch directly between accounts
+  - Review each account's product totals, returns, payments, and dated running-balance statement
+  - Customer inventory issues are capped at available stock
+  - Record dated product issues, factory receipts, and product returns
+  - Record partial or later payments and see the remaining balance after each entry
+  - Update inventory and stock audit together with each inventory transaction
+  - Review account history and wholesale sales in the reports
+
 - 📊 **Reporting Dashboard**
   - Review sales, orders, and products sold by day, week, or month
   - See new-product stock entries and restock activity for the selected period
@@ -54,7 +64,9 @@ For a Windows client laptop:
 3. Copy [`dbms project/.env.example`](./dbms%20project/.env.example) to `dbms project\.env` and adjust the database settings if the XAMPP MySQL account is not the default.
 4. Copy [`Start Grocery System.bat`](./dbms%20project/Start%20Grocery%20System.bat) to your Desktop, beside the `grocery` folder, and double-click it. It starts XAMPP MySQL if it is not already running, starts the app, and opens the dashboard. On the first run it installs Node packages and needs internet access.
 
-The launcher also works from inside `dbms project`. The dashboard has no login and is bound to `127.0.0.1`, so it is intended for this laptop only.
+The launcher also works from inside `dbms project`. The dashboard has no login and is bound to `127.0.0.1`, so it is intended for this laptop only. Customer and factory accounts are private records in this dashboard; customers and factories do not sign in.
+
+Existing databases receive the wholesale ledger tables automatically when the app starts. New databases can also be created with the updated [`grocery_schema.sql`](./dbms%20project/grocery_schema.sql) or by importing the updated client dump.
 
 ## Automatic reports and database backups
 
@@ -67,7 +79,9 @@ The schedule follows the computer's local time; set the client's Windows time zo
 ## 🧪 Usage
 
 - 📁 **Inventory**: Add, update, and delete grocery products.
+  - Set stock to zero when editing; deleted products are removed from active inventory while historical records are retained.
 - 🧾 **Sales**: Record transactions and view receipts.
+- 🏬 **Wholesale**: Add customer or factory accounts, enter starting balances if needed, record inventory issued/received and returns, and track dated payments and remaining balances.
 - 📉 **Reports**: Monitor key business metrics.
 
 ---

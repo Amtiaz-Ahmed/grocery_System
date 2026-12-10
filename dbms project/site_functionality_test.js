@@ -1,5 +1,9 @@
 const { spawn } = require('child_process');
 const path = require('path');
+const mysql = require('mysql');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const HOST = 'http://localhost';
 const PORT = 4001;
@@ -79,11 +83,47 @@ async function runSingleCheck(name, fn) {
   }
 }
 
+async function cleanupWholesaleTestRecords(partyIds, productIds) {
+  const connection = mysql.createConnection({
+    host: process.env.DB_HOST || 'localhost',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    port: process.env.DB_PORT || 3306,
+    database: process.env.DB_NAME || 'grocery_db',
+  });
+  await new Promise((resolve, reject) => {
+    connection.connect((err) => (err ? reject(err) : resolve()));
+  });
+  const query = (sql, params) => new Promise((resolve, reject) => {
+    connection.query(sql, params, (err, result) => (err ? reject(err) : resolve(result)));
+  });
+  try {
+    if (partyIds.length) {
+      await query('DELETE FROM wholesale_payments WHERE party_id IN (?)', [partyIds]);
+      await query(
+        `DELETE FROM wholesale_transaction_items
+         WHERE transaction_id IN (
+             SELECT id FROM wholesale_transactions WHERE party_id IN (?)
+         )`,
+        [partyIds]
+      );
+      await query('DELETE FROM wholesale_transactions WHERE party_id IN (?)', [partyIds]);
+      await query('DELETE FROM wholesale_parties WHERE id IN (?)', [partyIds]);
+    }
+    if (productIds.length) {
+      await query('DELETE FROM stock_audit WHERE product_id IN (?)', [productIds]);
+    }
+  } finally {
+    await new Promise((resolve) => connection.end(() => resolve()));
+  }
+}
+
 async function main() {
   const server = await ensureAppServer();
   await waitForServer();
 
   const results = [];
+  const wholesalePartyIds = [];
 
   results.push(await runSingleCheck('Home route opens the dashboard', async () => {
     const res = await request(`${BASE}/`);
@@ -96,7 +136,9 @@ async function main() {
     const res = await request(`${BASE}/dashboard.html`);
     if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
     const page = await res.text();
-    if (!page.includes('Inventory Management')) throw new Error('Dashboard HTML not served');
+    if (!page.includes('Inventory Management') || !page.includes('wholesale-page')) {
+      throw new Error('Dashboard HTML or wholesale page was not served');
+    }
   }));
 
   results.push(await runSingleCheck('Units API returns valid units', async () => {
@@ -301,6 +343,243 @@ async function main() {
     if (typeof data.stock !== 'number') throw new Error('Stock update response missing stock value');
   }));
 
+  results.push(await runSingleCheck('Wholesale accounts track issues, receipts, returns, payments, stock, and balances', async () => {
+    if (!createdId) throw new Error('Create the test product before testing wholesale workflows.');
+    const postJson = async (url, payload) => {
+      const response = await request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return { response, data: await response.json() };
+    };
+    const createParty = async (party_type, name, opening_balance = 0) => {
+      const { response, data } = await postJson(`${BASE}/api/wholesale/parties`, {
+        party_type,
+        name,
+        opening_balance,
+      });
+      if (response.status !== 201 || !data.id) {
+        throw new Error(`Account creation failed: ${response.status} ${JSON.stringify(data)}`);
+      }
+      wholesalePartyIds.push(data.id);
+      return data.id;
+    };
+
+    const vendorId = await createParty('vendor', `QA Vendor ${Date.now()}`, 10);
+    const factoryId = await createParty('factory', `QA Factory ${Date.now()}`);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const getStock = async () => {
+      const response = await request(`${BASE}/api/products`);
+      const products = await response.json();
+      const product = products.find((item) => String(item.id) === String(createdId));
+      if (!product) throw new Error('The wholesale test product disappeared.');
+      return Number(product.stock);
+    };
+    const initialStock = await getStock();
+
+    const issue = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_issue',
+      party_id: vendorId,
+      transaction_date: today,
+      paid_now: 5,
+      items: [{ product_id: createdId, quantity: 2, unit_price: 20 }],
+    });
+    if (issue.response.status !== 201) throw new Error(`Vendor issue failed: ${JSON.stringify(issue.data)}`);
+    const issueId = issue.data.transactionId;
+    if (await getStock() !== initialStock - 2) throw new Error('Vendor issue did not reduce stock.');
+
+    const receipt = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'factory_receipt',
+      party_id: factoryId,
+      transaction_date: today,
+      paid_now: 2,
+      items: [{ product_id: createdId, quantity: 4, unit_price: 8 }],
+    });
+    if (receipt.response.status !== 201) throw new Error(`Factory receipt failed: ${JSON.stringify(receipt.data)}`);
+    if (await getStock() !== initialStock + 2) throw new Error('Factory receipt did not increase stock.');
+
+    const vendorPayment = await postJson(`${BASE}/api/wholesale/payments`, {
+      party_id: vendorId,
+      payment_date: today,
+      amount: 5,
+    });
+    if (vendorPayment.response.status !== 201) throw new Error(`Vendor payment failed: ${JSON.stringify(vendorPayment.data)}`);
+    const factoryPayment = await postJson(`${BASE}/api/wholesale/payments`, {
+      party_id: factoryId,
+      payment_date: today,
+      amount: 10,
+    });
+    if (factoryPayment.response.status !== 201) throw new Error(`Factory payment failed: ${JSON.stringify(factoryPayment.data)}`);
+
+    const vendorReturn = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_return',
+      party_id: vendorId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 1, unit_price: 20 }],
+    });
+    if (vendorReturn.response.status !== 201) throw new Error(`Vendor return failed: ${JSON.stringify(vendorReturn.data)}`);
+    const factoryReturn = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'factory_return',
+      party_id: factoryId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 1, unit_price: 8 }],
+    });
+    if (factoryReturn.response.status !== 201) throw new Error(`Factory return failed: ${JSON.stringify(factoryReturn.data)}`);
+    if (await getStock() !== initialStock + 2) throw new Error('Returns did not restore the expected stock quantity.');
+
+    const stockBeforeInvalidReturns = await getStock();
+    const excessiveVendorReturn = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_return',
+      party_id: vendorId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 2, unit_price: 20 }],
+    });
+    if (excessiveVendorReturn.response.status !== 400 || await getStock() !== stockBeforeInvalidReturns) {
+      throw new Error('Vendor return beyond the account purchase quantity was not rejected atomically.');
+    }
+
+    const vendorWithoutPurchaseId = await createParty('vendor', `QA Vendor Without Purchase ${Date.now()}`);
+    const unpurchasedVendorReturn = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_return',
+      party_id: vendorWithoutPurchaseId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 1, unit_price: 20 }],
+    });
+    if (unpurchasedVendorReturn.response.status !== 400 || await getStock() !== stockBeforeInvalidReturns) {
+      throw new Error('Vendor returned a product that was never issued to that account.');
+    }
+
+    const excessiveVendorReturnCredit = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_return',
+      party_id: vendorId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 1, unit_price: 21 }],
+    });
+    if (excessiveVendorReturnCredit.response.status !== 400 || await getStock() !== stockBeforeInvalidReturns) {
+      throw new Error('Vendor return credit above the amount charged for the remaining goods was not rejected.');
+    }
+
+    const excessiveFactoryReturn = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'factory_return',
+      party_id: factoryId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 4, unit_price: 8 }],
+    });
+    if (excessiveFactoryReturn.response.status !== 400 || await getStock() !== stockBeforeInvalidReturns) {
+      throw new Error('Factory return beyond the account receipt quantity was not rejected atomically.');
+    }
+
+    const excessiveFactoryReturnCredit = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'factory_return',
+      party_id: factoryId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 1, unit_price: 25 }],
+    });
+    if (excessiveFactoryReturnCredit.response.status !== 400 || await getStock() !== stockBeforeInvalidReturns) {
+      throw new Error('Factory return credit above the amount paid for the remaining goods was not rejected.');
+    }
+
+    const partiesResponse = await request(`${BASE}/api/wholesale/parties`);
+    const parties = await partiesResponse.json();
+    const vendor = parties.find((party) => String(party.id) === String(vendorId));
+    const factory = parties.find((party) => String(party.id) === String(factoryId));
+    if (!vendor || Number(vendor.balance) !== 20) {
+      throw new Error(`Vendor balance should be Rs. 20.00, received ${JSON.stringify(vendor)}`);
+    }
+    if (!factory || Number(factory.balance) !== 12) {
+      throw new Error(`Factory balance should be Rs. 12.00, received ${JSON.stringify(factory)}`);
+    }
+
+    const profileResponse = await request(`${BASE}/api/wholesale/parties/${vendorId}/profile`);
+    const profile = await profileResponse.json();
+    const productProfile = profile.products.find((item) => String(item.product_id) === String(createdId));
+    if (profileResponse.status !== 200 || !productProfile
+        || Number(productProfile.quantity_received) !== 2
+        || Number(productProfile.quantity_returned) !== 1
+        || Number(productProfile.net_quantity) !== 1
+        || Number(productProfile.net_amount) !== 20) {
+      throw new Error(`Vendor account profile did not summarize products correctly: ${JSON.stringify(profile)}`);
+    }
+
+    const activityResponse = await request(`${BASE}/api/wholesale/activity?party_id=${vendorId}`);
+    const activity = await activityResponse.json();
+    if (activityResponse.status !== 200 || activity.length !== 5) {
+      throw new Error(`Vendor history should include opening balance, issue, and two payments/returns: ${JSON.stringify(activity)}`);
+    }
+    const issueActivity = activity.find((entry) => entry.entry_type === 'transaction' && Number(entry.id) === issueId);
+    if (!issueActivity || issueActivity.entry_date !== today) {
+      throw new Error(`Account history date should remain ${today}, not shift by timezone: ${JSON.stringify(issueActivity)}`);
+    }
+    const detailResponse = await request(`${BASE}/api/wholesale/transactions/${issueId}`);
+    const details = await detailResponse.json();
+    if (detailResponse.status !== 200 || !details.transaction || details.items.length !== 1 || Number(details.items[0].quantity) !== 2
+        || details.transaction.transaction_date !== today) {
+      throw new Error('Wholesale transaction detail did not include its product line.');
+    }
+
+    const stockBeforeInvalidIssue = await getStock();
+    const invalidIssue = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_issue',
+      party_id: vendorId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: stockBeforeInvalidIssue + 1, unit_price: 20 }],
+    });
+    if (invalidIssue.response.status !== 400 || await getStock() !== stockBeforeInvalidIssue) {
+      throw new Error('Insufficient-stock issue was not rejected atomically.');
+    }
+    const zeroStockAdjustment = await request(`${BASE}/api/products/${createdId}/stock`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stockChange: -stockBeforeInvalidIssue, note: 'QA zero-stock test' }),
+    });
+    const zeroStockResult = await zeroStockAdjustment.json();
+    if (zeroStockAdjustment.status !== 200 || Number(zeroStockResult.stock) !== 0) {
+      throw new Error(`Could not set the test product to zero stock: ${JSON.stringify(zeroStockResult)}`);
+    }
+    const productsAfterAdjustment = await (await request(`${BASE}/api/products`)).json();
+    const productAfterAdjustment = productsAfterAdjustment.find((item) => String(item.id) === String(createdId));
+    const zeroStockEdit = await request(`${BASE}/api/products/${createdId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: productAfterAdjustment.name,
+        price: Number(productAfterAdjustment.price),
+        cost_price: productAfterAdjustment.cost_price,
+        unit: productAfterAdjustment.unit,
+        category: productAfterAdjustment.category,
+        stock: 0,
+        low_stock_threshold: Number(productAfterAdjustment.low_stock_threshold),
+      }),
+    });
+    if (zeroStockEdit.status !== 200) {
+      throw new Error(`Could not save zero stock through product editing: ${await zeroStockEdit.text()}`);
+    }
+    const zeroStockIssue = await postJson(`${BASE}/api/wholesale/transactions`, {
+      transaction_type: 'vendor_issue',
+      party_id: vendorId,
+      transaction_date: today,
+      items: [{ product_id: createdId, quantity: 500, unit_price: 20 }],
+    });
+    if (zeroStockIssue.response.status !== 400 || await getStock() !== 0) {
+      throw new Error('A vendor issue was allowed when inventory was zero.');
+    }
+    const overpayment = await postJson(`${BASE}/api/wholesale/payments`, {
+      party_id: vendorId,
+      payment_date: today,
+      amount: 21,
+    });
+    if (overpayment.response.status !== 400) throw new Error('Overpayment was not rejected.');
+
+    const profitResponse = await request(`${BASE}/api/reports/profit?month=${today.slice(0, 7)}`);
+    const profit = await profitResponse.json();
+    const wholesaleProduct = profit.products.find((item) => String(item.product_id) === String(createdId));
+    if (profitResponse.status !== 200 || !wholesaleProduct || Number(wholesaleProduct.total_sales) !== 20) {
+      throw new Error(`Wholesale issue/return was not reflected in sales reports: ${JSON.stringify(wholesaleProduct)}`);
+    }
+  }));
+
   results.push(await runSingleCheck('Summary endpoint works', async () => {
     const res = await request(`${BASE}/api/reports/summary`);
     if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
@@ -330,12 +609,23 @@ async function main() {
     if (response.status !== 200) throw new Error(`Expected 200, got ${response.status}`);
   }));
 
+  results.push(await runSingleCheck('Cleanup removes wholesale test accounts and stock audit rows', async () => {
+    await cleanupWholesaleTestRecords(
+      wholesalePartyIds,
+      [createdId, bulkProductId].filter(Boolean)
+    );
+  }));
+
   if (createdId) {
     results.push(await runSingleCheck('Cleanup deletes the test product', async () => {
       const res = await request(`${BASE}/api/products/${createdId}`, { method: 'DELETE' });
       if (res.status !== 200) {
         const text = await res.text();
         throw new Error(`Expected 200, got ${res.status}. Body: ${text}`);
+      }
+      const activeProducts = await (await request(`${BASE}/api/products`)).json();
+      if (activeProducts.some((product) => String(product.id) === String(createdId))) {
+        throw new Error('Deleted product remains in the active inventory list.');
       }
     }));
   }

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index_admin.js",
   "scripts": {
-    "test": "node --test inventory_import.test.js scheduled_jobs.test.js",
+    "test": "node --test inventory_import.test.js scheduled_jobs.test.js wholesale_ledger.test.js",
     "start": "nodemon index_admin.js"
   },
   "keywords": [],

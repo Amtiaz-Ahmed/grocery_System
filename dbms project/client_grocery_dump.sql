@@ -104,6 +104,7 @@ CREATE TABLE `products` (
   `category` varchar(50) DEFAULT NULL,
   `stock` int(11) DEFAULT 100,
   `low_stock_threshold` decimal(10,2) NOT NULL DEFAULT 10.00,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -148,5 +149,60 @@ INSERT INTO `stock_audit` (`id`, `product_id`, `change_qty`, `stock_after`, `rea
   (6, 19, 12, 12, 'new_product', NULL, NULL, 'Initial stock', '2026-10-21 17:32:19.000'),
   (7, 19, 8, 20, 'edit', NULL, NULL, 'Product stock adjusted in edit', '2026-10-21 17:32:19.000'),
   (8, 19, 3, 23, 'restock', NULL, NULL, 'QA restock', '2026-10-21 17:32:19.000');
+
+CREATE TABLE `wholesale_parties` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `party_type` enum('vendor','factory') NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `opening_balance` decimal(10,2) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `wholesale_party_type` (`party_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `wholesale_transactions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `party_id` int(11) NOT NULL,
+  `transaction_type` enum('vendor_issue','factory_receipt','vendor_return','factory_return') NOT NULL,
+  `total_amount` decimal(10,2) NOT NULL,
+  `transaction_date` date NOT NULL,
+  `note` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `wholesale_transaction_party` (`party_id`),
+  KEY `wholesale_transaction_date` (`transaction_date`),
+  CONSTRAINT `wholesale_transaction_party_fk` FOREIGN KEY (`party_id`) REFERENCES `wholesale_parties` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `wholesale_transaction_items` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `transaction_id` int(11) NOT NULL,
+  `product_id` int(11) NOT NULL,
+  `quantity` decimal(10,2) NOT NULL,
+  `unit_price` decimal(10,2) NOT NULL,
+  `unit_cost` decimal(10,2) DEFAULT NULL,
+  `unit` varchar(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `wholesale_item_transaction` (`transaction_id`),
+  KEY `wholesale_item_product` (`product_id`),
+  CONSTRAINT `wholesale_item_transaction_fk` FOREIGN KEY (`transaction_id`) REFERENCES `wholesale_transactions` (`id`),
+  CONSTRAINT `wholesale_item_product_fk` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `wholesale_payments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `party_id` int(11) NOT NULL,
+  `direction` enum('received','paid') NOT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  `payment_date` date NOT NULL,
+  `note` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `wholesale_payment_party` (`party_id`),
+  KEY `wholesale_payment_date` (`payment_date`),
+  CONSTRAINT `wholesale_payment_party_fk` FOREIGN KEY (`party_id`) REFERENCES `wholesale_parties` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

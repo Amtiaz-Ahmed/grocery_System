@@ -20,6 +20,7 @@
             <button type="button" class="nav-btn active" data-page="overview">Overview</button>
             <button type="button" class="nav-btn" data-page="inventory">Inventory</button>
             <button type="button" class="nav-btn" data-page="orders">Orders</button>
+            <button type="button" class="nav-btn" data-page="wholesale">Wholesale</button>
             <button type="button" class="nav-btn" data-page="audit">Audit</button>
         </nav>
     </aside>
@@ -63,7 +64,7 @@
                 <div class="summary-grid">
                     <div class="summary-card"><span class="summary-card-label">Sales</span><strong class="summary-card-value" id="profit-sales">—</strong></div>
                     <div class="summary-card"><span class="summary-card-label">Tracked sales</span><strong class="summary-card-value" id="profit-tracked-sales">—</strong></div>
-                    <div class="summary-card"><span class="summary-card-label">Cost of goods sold</span><strong class="summary-card-value" id="profit-cogs">—</strong></div>
+                    <div class="summary-card"><span class="summary-card-label">Cost of inventory sold</span><strong class="summary-card-value" id="profit-cogs">—</strong></div>
                     <div class="summary-card"><span class="summary-card-label">Gross profit</span><strong class="summary-card-value" id="profit-gross">—</strong></div>
                     <div class="summary-card"><span class="summary-card-label">ROI on tracked cost</span><strong class="summary-card-value" id="profit-roi">—</strong></div>
                 </div>
@@ -127,8 +128,8 @@
                     </label>
                 </div>
                 <div class="form-row">
-                    <label>Price (Rs.)<input type="number" id="product-price" inputmode="decimal" min="0" step="0.01" required></label>
-                    <label>Purchase cost per unit (Rs.)<input type="number" id="product-cost" inputmode="decimal" min="0" step="0.01"><span class="hint">Internal only. On edit, this sets the current average; old sales keep their saved cost.</span></label>
+                    <label>Selling price (Rs.)<input type="number" id="product-price" inputmode="decimal" min="0" step="0.01" required></label>
+                    <label>Buying price per unit (Rs.)<input type="number" id="product-cost" inputmode="decimal" min="0" step="0.01"><span class="hint">Used to calculate profit. On edit, this sets the current average; old sales keep their saved cost.</span></label>
                     <label class="unit-management-label">Unit
                         <select id="product-unit" required></select>
                         <span class="unit-management-title">Manage units</span>
@@ -155,7 +156,8 @@
                             <th>#</th>
                             <th>Name</th>
                             <th>Category</th>
-                            <th>Price</th>
+                            <th>Selling price</th>
+                            <th>Buying price</th>
                             <th>Unit</th>
                             <th>Stock</th>
                             <th>Actions</th>
@@ -186,7 +188,7 @@
                 <div class="pos-panel">
                     <h3>Create new order</h3>
                     <div class="pos-form-grid">
-                        <label>Buyer name<input type="text" id="order-buyer-name" placeholder="Optional"></label>
+                        <label>Customer name<input type="text" id="order-buyer-name" placeholder="Optional"></label>
                         <label class="product-search-field">Search products<input type="search" id="order-product-search" placeholder="Find item..."></label>
                     </div>
                     <div id="order-product-grid" class="product-picker-grid"></div>
@@ -226,7 +228,7 @@
                         <tr>
                             <th>#</th>
                             <th>Order ID</th>
-                            <th>Buyer</th>
+                            <th>Customer</th>
                             <th>Date</th>
                             <th>Total</th>
                             <th>Actions</th>
@@ -244,6 +246,244 @@
                 <div id="order-details-content"></div>
             </div>
         </div>
+
+        <section class="page" id="wholesale-page" style="display: none;">
+            <div class="section-head" id="wholesale-page-header">
+                <div>
+                    <h2>Wholesale accounts</h2>
+                    <p class="muted-text">Track inventory received from factories, issued to customers, payments, and balances.</p>
+                </div>
+                <button type="button" class="btn-secondary" id="wholesale-refresh-btn">Refresh</button>
+            </div>
+
+            <div id="wholesale-directory-view">
+            <div class="wholesale-summary-grid">
+                <div class="summary-card">
+                    <span class="summary-card-label">Customers owe you</span>
+                    <strong class="summary-card-value" id="wholesale-vendor-receivable">Rs. 0.00</strong>
+                    <span class="muted-text"><span id="wholesale-vendor-count">0</span> customer accounts</span>
+                </div>
+                <div class="summary-card">
+                    <span class="summary-card-label">You owe factories</span>
+                    <strong class="summary-card-value" id="wholesale-factory-payable">Rs. 0.00</strong>
+                    <span class="muted-text"><span id="wholesale-factory-count">0</span> factory accounts</span>
+                </div>
+            </div>
+
+            <div class="wholesale-grid">
+                <div class="panel-box">
+                    <h3>Add an account</h3>
+                    <form id="wholesale-party-form" class="wholesale-form">
+                        <label>Account type
+                            <select id="wholesale-party-type" required>
+                                <option value="vendor">Customer (owes you)</option>
+                                <option value="factory">Factory / supplier (you owe)</option>
+                            </select>
+                        </label>
+                        <label>Name<input id="wholesale-party-name" type="text" maxlength="100" required></label>
+                        <label>Phone (optional)<input id="wholesale-party-phone" type="tel" maxlength="30"></label>
+                        <label for="wholesale-party-opening">Starting balance (Rs.)
+                            <input id="wholesale-party-opening" type="number" min="0" step="0.01" value="0">
+                            <span class="hint">Only enter an amount already owed. This does not change stock.</span>
+                        </label>
+                        <label>Notes (optional)<input id="wholesale-party-notes" type="text" maxlength="255"></label>
+                        <button type="submit" class="btn-primary">Save account</button>
+                    </form>
+                </div>
+
+                <div class="panel-box">
+                    <h3>Accounts</h3>
+                    <div class="wholesale-filter-row">
+                        <label>Show
+                            <select id="wholesale-account-filter">
+                                <option value="all">All accounts</option>
+                                <option value="vendor">Customers</option>
+                                <option value="factory">Factories</option>
+                            </select>
+                        </label>
+                        <input type="search" id="wholesale-account-search" placeholder="Search accounts..." class="search-input">
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead><tr><th>Account</th><th>Type</th><th>Balance</th><th></th></tr></thead>
+                            <tbody id="wholesale-accounts-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-box">
+                <div class="section-head">
+                    <h3>Account history</h3>
+                    <div class="wholesale-filter-row">
+                        <select id="wholesale-activity-party-filter" aria-label="Filter account history">
+                            <option value="all">All accounts</option>
+                        </select>
+                        <input type="search" id="wholesale-activity-search" placeholder="Search history..." class="search-input">
+                    </div>
+                </div>
+                <p id="wholesale-status" class="muted-text" role="status"></p>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr><th>Date</th><th>Account</th><th>Activity</th><th>Increase</th><th>Reduction</th><th>Balance after</th><th></th></tr>
+                        </thead>
+                        <tbody id="wholesale-activity-body"></tbody>
+                    </table>
+                </div>
+                <div class="pagination wholesale-activity-pagination" id="wholesale-activity-pagination" aria-label="Account history pages"></div>
+            </div>
+            </div>
+
+            <section id="wholesale-account-workspace" class="wholesale-account-workspace" hidden>
+                <div class="section-head wholesale-workspace-heading">
+                    <div>
+                        <button type="button" class="btn-secondary" id="wholesale-back-to-accounts">Back to accounts</button>
+                        <p class="eyebrow" id="wholesale-profile-type">Customer account</p>
+                        <h2 id="wholesale-profile-name">Account</h2>
+                        <p id="wholesale-profile-contact" class="muted-text"></p>
+                    </div>
+                    <label>Switch account
+                        <select id="wholesale-profile-switcher"></select>
+                    </label>
+                </div>
+                <p id="wholesale-profile-status" class="muted-text" role="status"></p>
+                <p id="wholesale-profile-return-warning" class="wholesale-validation-warning" role="alert" hidden></p>
+                <div class="wholesale-profile-summary">
+                    <div class="summary-card">
+                        <span class="summary-card-label">Starting balance</span>
+                        <strong class="summary-card-value" id="wholesale-profile-opening">Rs. 0.00</strong>
+                    </div>
+                    <div class="summary-card">
+                        <span class="summary-card-label" id="wholesale-profile-charge-label">Inventory total</span>
+                        <strong class="summary-card-value" id="wholesale-profile-charges">Rs. 0.00</strong>
+                    </div>
+                    <div class="summary-card">
+                        <span class="summary-card-label">Returns / credits</span>
+                        <strong class="summary-card-value" id="wholesale-profile-returns">Rs. 0.00</strong>
+                    </div>
+                    <div class="summary-card">
+                        <span class="summary-card-label" id="wholesale-profile-payment-label">Payments</span>
+                        <strong class="summary-card-value" id="wholesale-profile-payments">Rs. 0.00</strong>
+                    </div>
+                    <div class="summary-card">
+                        <span class="summary-card-label">Remaining balance</span>
+                        <strong class="summary-card-value" id="wholesale-profile-balance">Rs. 0.00</strong>
+                    </div>
+                </div>
+
+                <div class="wholesale-grid wholesale-workspace-forms">
+                    <div class="panel-box">
+                        <h3>Record inventory or a return</h3>
+                        <form id="wholesale-transaction-form" class="wholesale-form">
+                            <div class="wholesale-form-row">
+                                <label>Transaction
+                                    <select id="wholesale-transaction-type" required>
+                                        <option value="vendor_issue">Issue inventory to a customer</option>
+                                        <option value="factory_receipt">Receive inventory from a factory</option>
+                                        <option value="vendor_return">Inventory returned by a customer</option>
+                                        <option value="factory_return">Return inventory to a factory</option>
+                                    </select>
+                                </label>
+                                <label>Date<input id="wholesale-transaction-date" type="date" required></label>
+                            </div>
+                            <label id="wholesale-transaction-party-label">Account
+                                <select id="wholesale-transaction-party" required></select>
+                            </label>
+                            <div class="wholesale-form-row wholesale-item-entry">
+                                <label>Product<select id="wholesale-product" required></select></label>
+                                <label>Quantity<input id="wholesale-quantity" type="number" min="0.01" step="0.01" value="1"></label>
+                                <label><span id="wholesale-unit-price-label">Price per unit (Rs.)</span>
+                                    <input id="wholesale-unit-price" type="number" min="0" step="0.01" required>
+                                </label>
+                                <button type="button" class="btn-secondary" id="wholesale-add-item-btn">Add item</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="data-table compact-table">
+                                    <thead>
+                                        <tr><th>Product</th><th>Qty</th><th>Price / unit</th><th>Total</th><th></th></tr>
+                                    </thead>
+                                    <tbody id="wholesale-cart-body"></tbody>
+                                </table>
+                            </div>
+                            <div class="wholesale-total-line">
+                                <strong>Transaction total</strong>
+                                <strong id="wholesale-transaction-total">Rs. 0.00</strong>
+                            </div>
+                            <div class="wholesale-form-row">
+                                <label>Paid now (Rs.)
+                                    <input id="wholesale-paid-now" type="number" min="0" step="0.01" value="0">
+                                </label>
+                                <label>Note (optional)<input id="wholesale-transaction-note" type="text" maxlength="255"></label>
+                            </div>
+                            <p class="hint" id="wholesale-stock-impact-hint"></p>
+                            <button type="submit" class="btn-primary" id="wholesale-save-transaction-btn">Save transaction</button>
+                        </form>
+                    </div>
+
+                    <div class="panel-box">
+                        <h3>Record a later payment</h3>
+                        <form id="wholesale-payment-form" class="wholesale-form">
+                            <label>Account
+                                <select id="wholesale-payment-party" required></select>
+                            </label>
+                            <div class="wholesale-form-row">
+                                <label>Date<input id="wholesale-payment-date" type="date" required></label>
+                                <label>Amount paid (Rs.)<input id="wholesale-payment-amount" type="number" min="0.01" step="0.01" required></label>
+                            </div>
+                            <p id="wholesale-payment-balance" class="hint">Current outstanding balance will appear here.</p>
+                            <label>Note (optional)<input id="wholesale-payment-note" type="text" maxlength="255"></label>
+                            <button type="submit" class="btn-primary">Save payment</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="panel-box wholesale-profile-section">
+                    <h3 id="wholesale-profile-products-title">Products</h3>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th id="wholesale-profile-quantity-label">Quantity</th>
+                                    <th>Returned</th>
+                                    <th>Net quantity</th>
+                                    <th>Net amount</th>
+                                </tr>
+                            </thead>
+                            <tbody id="wholesale-profile-products-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="panel-box wholesale-profile-section">
+                    <h3>Account statement</h3>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Activity</th>
+                                    <th>Increase</th>
+                                    <th>Reduction</th>
+                                    <th>Balance after</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="wholesale-profile-activity-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        <div id="wholesale-details-modal" class="modal" aria-hidden="true">
+            <div class="modal-content">
+                <button type="button" id="close-wholesale-details" class="close" aria-label="Close transaction details">&times;</button>
+                <div id="wholesale-details-content"></div>
+            </div>
+        </div>
+
 
         <section class="page" id="audit-page" style="display: none;">
             <div class="section-head">
@@ -291,5 +531,6 @@
     </main>
 
     <script src="adminscript.js"></script>
+    <script src="wholesale.js"></script>
 </body>
 </html>

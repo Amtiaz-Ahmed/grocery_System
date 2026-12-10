@@ -86,7 +86,7 @@ function buildSalesCsv(rows) {
     const lines = [[
         'Order ID',
         'Date',
-        'Buyer',
+        'Customer',
         'Phone',
         'Product',
         'Quantity',

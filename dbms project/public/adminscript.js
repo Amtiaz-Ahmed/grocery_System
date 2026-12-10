@@ -293,7 +293,7 @@ async function loadProfitReport() {
         if (note) {
             note.textContent = Number(summary.uncosted_sales) > 0
                 ? `Profit and ROI only include sales with a recorded purchase cost. Rs. ${formatPrice(summary.uncosted_sales)} in sales have no cost recorded and are excluded.`
-                : 'Gross profit is tracked sales minus cost of goods sold. ROI is gross profit divided by tracked cost.';
+                : 'Gross profit is tracked sales minus cost of inventory sold. ROI is gross profit divided by tracked cost.';
         }
 
         const productBody = document.getElementById('profit-products-body');
@@ -722,11 +722,13 @@ function renderInventoryTable(products) {
             <td>${escapeHtml(p.name)}</td>
             <td>${escapeHtml(p.category)}</td>
             <td>Rs. ${formatPrice(p.price)}</td>
+            <td>${p.cost_price === null || p.cost_price === undefined ? '—' : `Rs. ${formatPrice(p.cost_price)}`}</td>
             <td>${escapeHtml(p.unit)}</td>
             <td>${p.stock}</td>
             <td>
                 <button type="button" class="btn-secondary btn-edit" data-id="${p.id}">Edit</button>
                 <button type="button" class="btn-secondary btn-restock-inline" data-restock-id="${p.id}">Restock</button>
+                <button type="button" class="btn-secondary btn-delete-product" data-delete-id="${p.id}">Delete</button>
             </td>
         </tr>
     `).join('');
@@ -736,6 +738,9 @@ function renderInventoryTable(products) {
     });
     inventoryTableBody.querySelectorAll('.btn-restock-inline').forEach((btn) => {
         btn.addEventListener('click', () => promptRestock(btn.dataset.restockId));
+    });
+    inventoryTableBody.querySelectorAll('.btn-delete-product').forEach((btn) => {
+        btn.addEventListener('click', () => deleteProduct(btn.dataset.deleteId));
     });
 
     renderPagination('inventory-pagination', totalPages, inventoryState.page, (page) => {
@@ -784,8 +789,8 @@ function startEditProduct(id) {
     productUnitSelect.value = p.unit;
     document.getElementById('product-threshold').value = p.low_stock_threshold ?? 10;
     document.getElementById('product-stock').value = p.stock ?? 0;
-    document.getElementById('product-stock').disabled = true;
-    document.getElementById('product-stock').title = 'Stock is tracked by sales and restock actions only';
+    document.getElementById('product-stock').disabled = false;
+    document.getElementById('product-stock').title = 'Set the current stock quantity; changes are recorded in the stock audit.';
     productSubmitBtn.textContent = 'Save changes';
     productCancelEdit.classList.remove('hidden');
 }
@@ -832,7 +837,7 @@ async function handleProductSubmit(e) {
             price: normalizedPrice,
             cost_price: costPriceValue || null,
             unit: productUnitSelect.value,
-            stock: editId ? (allProducts.find((item) => String(item.id) === String(editId))?.stock ?? productStockValue) : productStockValue,
+            stock: productStockValue,
             low_stock_threshold: document.getElementById('product-threshold').value,
         };
 
@@ -865,6 +870,19 @@ async function handleProductSubmit(e) {
         loadAudit();
     } catch (err) {
         alert(err.message);
+    }
+}
+
+async function deleteProduct(productId) {
+    const product = allProducts.find((item) => String(item.id) === String(productId));
+    if (!product || !window.confirm(`Delete "${product.name}" from inventory? Its sales and audit history will be kept.`)) return;
+    try {
+        const response = await apiFetch(`/api/products/${productId}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Failed to delete product.');
+        await Promise.all([loadProducts(), loadStock(), loadSummary()]);
+    } catch (error) {
+        alert(error.message || 'Failed to delete product.');
     }
 }
 
@@ -1133,12 +1151,11 @@ async function promptRestock(productId) {
         }
         unitCost = Number(rawCost);
     }
-    const note = prompt('Reason for restock (optional)') || 'Restock';
     try {
         const res = await apiFetch(`/api/products/${productId}/stock`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ stockChange: parsedQty, unitCost, note }),
+            body: JSON.stringify({ stockChange: parsedQty, unitCost, note: 'Restock' }),
         });
         if (!res.ok) {
             const err = await res.json();
@@ -1240,7 +1257,7 @@ async function viewOrderDetails(event) {
 
         orderDetailsContent.innerHTML = `
             <h3>Sale #${o.id}</h3>
-            <p><strong>Buyer:</strong> ${escapeHtml(o.buyer_name || 'Walk-in')} ${o.buyer_phone ? `(${escapeHtml(o.buyer_phone)})` : ''}</p>
+            <p><strong>Customer:</strong> ${escapeHtml(o.buyer_name || 'Walk-in')} ${o.buyer_phone ? `(${escapeHtml(o.buyer_phone)})` : ''}</p>
             <p><strong>Date:</strong> ${new Date(o.order_date).toLocaleString()}</p>
             <table class="data-table">
                 <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Price</th></tr></thead>
@@ -1425,7 +1442,7 @@ async function exportSalesCsv() {
         const headers = [
             'Order ID',
             'Date',
-            'Buyer',
+            'Customer',
             'Phone',
             'Product',
             'Quantity',

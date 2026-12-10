@@ -955,3 +955,225 @@ h1, h2, h3 {
     font-style: normal;
     font-weight: 700;
 }
+
+.wholesale-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.wholesale-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+    align-items: start;
+}
+
+.wholesale-form {
+    display: grid;
+    gap: 12px;
+}
+
+.wholesale-form label,
+.wholesale-filter-row label {
+    display: grid;
+    gap: 5px;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.wholesale-form input,
+.wholesale-form select,
+.wholesale-filter-row select {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: #fff;
+    color: #1f2937;
+    font: inherit;
+}
+
+.wholesale-form .hint {
+    display: block;
+    margin-top: 2px;
+    color: #6b7280;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.wholesale-form-row,
+.wholesale-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+}
+
+.wholesale-form-row > label,
+.wholesale-filter-row > label,
+.wholesale-filter-row > input,
+.wholesale-form-row > button {
+    flex: 1 1 145px;
+}
+
+.wholesale-item-entry {
+    align-items: end;
+}
+
+.wholesale-item-entry > button {
+    min-height: 40px;
+}
+
+.wholesale-total-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid #e5e7eb;
+    font-size: 16px;
+}
+
+.wholesale-filter-row {
+    margin-bottom: 10px;
+}
+
+.wholesale-filter-row .search-input {
+    max-width: 260px;
+}
+
+.wholesale-balance-credit {
+    color: #166534;
+}
+
+.wholesale-balance-due {
+    color: #b91c1c;
+}
+
+.wholesale-details-meta {
+    display: grid;
+    gap: 7px;
+    margin-bottom: 14px;
+}
+
+.wholesale-account-workspace {
+    display: grid;
+    gap: 16px;
+}
+
+#wholesale-directory-view[hidden],
+#wholesale-account-workspace[hidden],
+#wholesale-page-header[hidden] {
+    display: none;
+}
+
+.wholesale-validation-warning {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #f59e0b;
+    border-radius: 7px;
+    background: #fffbeb;
+    color: #92400e;
+}
+
+.wholesale-workspace-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+}
+
+.wholesale-workspace-heading .eyebrow {
+    margin: 12px 0 4px;
+}
+
+.wholesale-workspace-heading > label {
+    display: grid;
+    gap: 6px;
+    min-width: 240px;
+    color: #4b5563;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.wholesale-workspace-heading select {
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: white;
+    font: inherit;
+}
+
+.wholesale-profile-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.wholesale-profile-section {
+    margin-top: 16px;
+}
+
+.wholesale-activity-pagination {
+    align-items: center;
+    justify-content: space-between;
+}
+
+.wholesale-pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.wholesale-pagination-controls .page-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.wholesale-workspace-forms {
+    align-items: start;
+}
+
+.wholesale-workspace-forms .panel-box {
+    min-width: 0;
+}
+
+.wholesale-workspace-forms select:disabled {
+    color: #374151;
+    opacity: 1;
+    background: #f3f4f6;
+}
+
+.wholesale-open-account {
+    white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+    .wholesale-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .wholesale-form-row,
+    .wholesale-filter-row {
+        align-items: stretch;
+    }
+
+    .wholesale-filter-row .search-input {
+        max-width: none;
+    }
+
+    .wholesale-workspace-heading {
+        flex-direction: column;
+    }
+
+    .wholesale-workspace-heading > label {
+        width: 100%;
+        min-width: 0;
+    }
+}
